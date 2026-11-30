@@ -271,7 +271,7 @@ function clearFailedLogins(name) {
 
 function defaultData() {
   return {
-    clinicInfo: { name: 'Male Madeshwara Clinic', shortName: 'MMC', address: '', phone: '', regNo: '' },
+    clinicInfo: { name: 'Male Madeshwara Clinic', shortName: 'MM', address: '', phone: '', regNo: '' },
     nextPatientSeq: 1,
     nextCertSeq: 1,
     nextTokenSeq: 1,
@@ -323,7 +323,7 @@ function basicAuthMiddleware(req, res, next) {
       if (timingSafeStrEqual(u, user) && timingSafeStrEqual(p, pass)) return next();
     }
   }
-  res.set('WWW-Authenticate', 'Basic realm="MMC Clinic"');
+  res.set('WWW-Authenticate', 'Basic realm="MM CLINIC"');
   res.status(401).send('Authentication required.');
 }
 
