@@ -348,7 +348,7 @@
     const DEFAULT_CLOUD_SYNC = {
       enabled: true,
       url: 'https://lkquoimotveqzdlfhqwn.supabase.co',
-      anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxrcXVvaW1vdHZlcXpkbGZocXduIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5ODM0NjcsImV4cCI6MjExMTU1OTQ2N30.4PflZvCav4d-u7cFAJD1LdLSmD5GclN0PlRAgRvPS6U',
+      anonKey: 'sb_publishable_JWF0rC5WG3Blj_f_tc5qSw_rkbYyeAA',
       passcode: '',
       liveSync: true,
       lastSync: '',
@@ -535,7 +535,7 @@
         nextTokenSeq: 6,
         nextCertSeq: 103,
         staff: [
-          { name: 'Dr. Ramesh Kumar', role: 'Doctor', qualification: 'MBBS, MD (General Medicine)', owner: true, authMethod: 'pin', pin: '1234', recoveryCode: 'MMC-2026-REC1', totpEnabled: false },
+          { name: 'Chief Doctor', role: 'Doctor', qualification: 'MBBS, MD (General Medicine)', owner: true, authMethod: 'pin', pin: '1234', recoveryCode: 'MMC-2026-REC1', totpEnabled: false },
           { name: 'Dr. Kavitha Rao', role: 'Doctor', qualification: 'MBBS, DCH (Pediatrics)', owner: false, authMethod: 'pin', pin: '1234', recoveryCode: 'MMC-2026-REC2', totpEnabled: false },
           { name: 'Anitha S.', role: 'Receptionist', qualification: 'Front Desk & Billing', owner: false, authMethod: 'pin', pin: '1234', recoveryCode: 'MMC-2026-REC3', totpEnabled: false },
           { name: 'Suresh M.', role: 'Lab / Nurse', qualification: 'GNM, DMLT', owner: false, authMethod: 'pin', pin: '1234', recoveryCode: 'MMC-2026-REC4', totpEnabled: false }
@@ -548,7 +548,7 @@
             chronic: ['Essential Hypertension', 'Type 2 Diabetes Mellitus'], familyGroup: 'FAM-01', createdAt: tMinus7,
             visits: [
               {
-                id: 'V-1001', date: t0, doctor: 'Dr. Ramesh Kumar', complaints: ['Headache', 'Routine Follow-up'],
+                id: 'V-1001', date: t0, doctor: 'Chief Doctor', complaints: ['Headache', 'Routine Follow-up'],
                 vitals: { bp: '138/86', pulse: '78', temp: '98.4', spo2: '98', rr: '16', weight: '68', height: '158' },
                 exam: 'CVS: S1 S2 normal. RS: Clear bilaterally. No pedal edema.',
                 diagnosis: 'Essential Hypertension — Controlled',
@@ -561,7 +561,7 @@
                 followUp: tPlus5, fee: 300, paymentMode: 'UPI', paid: true
               },
               {
-                id: 'V-0995', date: tMinus7, doctor: 'Dr. Ramesh Kumar', complaints: ['Dizziness', 'Weakness / Fatigue'],
+                id: 'V-0995', date: tMinus7, doctor: 'Chief Doctor', complaints: ['Dizziness', 'Weakness / Fatigue'],
                 vitals: { bp: '146/90', pulse: '82', temp: '98.6', spo2: '98', rr: '16', weight: '69.2', height: '158' },
                 exam: 'Mild orthostatic symptoms. Hydration advised.', diagnosis: 'Essential Hypertension',
                 meds: [{ name: 'Tab. Amlodipine 5mg', dose: '1 tab', freq: 'OD (1-0-0)', dur: '7 days', timing: 'After breakfast' }],
@@ -601,7 +601,7 @@
             chronic: ['Acid Peptic Disease / GERD'], familyGroup: 'FAM-01', createdAt: tMinus3,
             visits: [
               {
-                id: 'V-1003', date: tMinus1, doctor: 'Dr. Ramesh Kumar', complaints: ['Acidity / GERD', 'Abdominal pain'],
+                id: 'V-1003', date: tMinus1, doctor: 'Chief Doctor', complaints: ['Acidity / GERD', 'Abdominal pain'],
                 vitals: { bp: '122/78', pulse: '74', temp: '98.2', spo2: '99', rr: '16', weight: '78', height: '173' },
                 exam: 'Mild epigastric tenderness. Soft abdomen, no guarding.', diagnosis: 'Acid Peptic Disease / GERD',
                 meds: [{ name: 'Tab. Pantoprazole 40mg', dose: '1 tab', freq: 'OD (1-0-0)', dur: '14 days', timing: 'Before breakfast' }],
@@ -636,7 +636,7 @@
             bloodGroup: 'O-', address: 'Basavanagudi, Bengaluru', allergies: [], chronic: ['Type 2 Diabetes Mellitus'], familyGroup: '', createdAt: tMinus7,
             visits: [
               {
-                id: 'V-1005', date: tMinus3, doctor: 'Dr. Ramesh Kumar', complaints: ['Back pain', 'Joint pain'],
+                id: 'V-1005', date: tMinus3, doctor: 'Chief Doctor', complaints: ['Back pain', 'Joint pain'],
                 vitals: { bp: '130/82', pulse: '76', temp: '98.4', spo2: '98', rr: '16', weight: '74', height: '169' },
                 exam: 'Lumbar paraspinal spasm. SLR negative bilaterally.', diagnosis: 'Low Back Pain',
                 meds: [{ name: 'Tab. Paracetamol 650mg', dose: '1 tab', freq: 'BD (1-0-1)', dur: '5 days', timing: 'After food' }],
@@ -657,21 +657,21 @@
           }
         ],
         queue: [
-          { id: 'Q-1', token: 1, patientId: 'MMC-0001', patientName: 'Rajeshwari Devi', doctor: 'Dr. Ramesh Kumar', reason: 'BP & Sugar review', status: 'done', time: '09:15' },
+          { id: 'Q-1', token: 1, patientId: 'MMC-0001', patientName: 'Rajeshwari Devi', doctor: 'Chief Doctor', reason: 'BP & Sugar review', status: 'done', time: '09:15' },
           { id: 'Q-2', token: 2, patientId: 'MMC-0002', patientName: 'Aarav Gowda', doctor: 'Dr. Kavitha Rao', reason: 'Fever & cough (2 days)', status: 'done', time: '09:30' },
-          { id: 'Q-3', token: 3, patientId: 'MMC-0003', patientName: 'Manjunath Prasad', doctor: 'Dr. Ramesh Kumar', reason: 'LFT report review & epigastric pain', status: 'consulting', time: '10:05' },
-          { id: 'Q-4', token: 4, patientId: 'MMC-0005', patientName: 'Venkatesh Murthy', doctor: 'Dr. Ramesh Kumar', reason: 'Back pain follow-up', status: 'waiting', time: '10:20' },
+          { id: 'Q-3', token: 3, patientId: 'MMC-0003', patientName: 'Manjunath Prasad', doctor: 'Chief Doctor', reason: 'LFT report review & epigastric pain', status: 'consulting', time: '10:05' },
+          { id: 'Q-4', token: 4, patientId: 'MMC-0005', patientName: 'Venkatesh Murthy', doctor: 'Chief Doctor', reason: 'Back pain follow-up', status: 'waiting', time: '10:20' },
           { id: 'Q-5', token: 5, patientId: 'MMC-0006', patientName: 'Diya Shetty', doctor: 'Dr. Kavitha Rao', reason: 'Wheeze / inhaler check', status: 'waiting', time: '10:35' }
         ],
         appointments: [
-          { id: 'A-1', date: t0, time: '10:30', patientId: 'MMC-0005', patientName: 'Venkatesh Murthy', doctor: 'Dr. Ramesh Kumar', reason: 'Back pain review', status: 'checked-in' },
+          { id: 'A-1', date: t0, time: '10:30', patientId: 'MMC-0005', patientName: 'Venkatesh Murthy', doctor: 'Chief Doctor', reason: 'Back pain review', status: 'checked-in' },
           { id: 'A-2', date: t0, time: '11:15', patientId: 'MMC-0006', patientName: 'Diya Shetty', doctor: 'Dr. Kavitha Rao', reason: 'Asthma follow-up', status: 'scheduled' },
           { id: 'A-3', date: addDaysISO(t0, 1), time: '09:45', patientId: 'MMC-0004', patientName: 'Lakshmi Narayanan', doctor: 'Dr. Kavitha Rao', reason: 'ANC Hb review', status: 'scheduled' },
           { id: 'A-4', date: tPlus2, time: '10:00', patientId: 'MMC-0002', patientName: 'Aarav Gowda', doctor: 'Dr. Kavitha Rao', reason: 'URTI follow-up', status: 'scheduled' },
-          { id: 'A-5', date: tPlus5, time: '09:30', patientId: 'MMC-0001', patientName: 'Rajeshwari Devi', doctor: 'Dr. Ramesh Kumar', reason: 'HTN / DM check', status: 'scheduled' }
+          { id: 'A-5', date: tPlus5, time: '09:30', patientId: 'MMC-0001', patientName: 'Rajeshwari Devi', doctor: 'Chief Doctor', reason: 'HTN / DM check', status: 'scheduled' }
         ],
         certificates: [
-          { id: 'CERT-101', type: 'Fitness Certificate', date: tMinus1, patientId: 'MMC-0003', patientName: 'Manjunath Prasad', doctor: 'Dr. Ramesh Kumar', details: 'Examined and found medically fit to resume regular duties.' },
+          { id: 'CERT-101', type: 'Fitness Certificate', date: tMinus1, patientId: 'MMC-0003', patientName: 'Manjunath Prasad', doctor: 'Chief Doctor', details: 'Examined and found medically fit to resume regular duties.' },
           { id: 'CERT-102', type: 'Sick Leave Certificate', date: t0, patientId: 'MMC-0002', patientName: 'Aarav Gowda', doctor: 'Dr. Kavitha Rao', details: 'Advised 3 days rest from school due to Acute URTI.' }
         ],
         referrals: [
@@ -692,8 +692,8 @@
           { id: 'EX-3', date: tMinus3, category: 'Housekeeping', desc: 'Bio-medical waste pickup fee', amount: 1200, mode: 'Cash' }
         ],
         roster: [
-          { day: 'Mon – Fri', morning: 'Dr. Ramesh Kumar, Anitha S.', evening: 'Dr. Kavitha Rao, Suresh M.' },
-          { day: 'Saturday', morning: 'Dr. Ramesh Kumar, Dr. Kavitha Rao', evening: 'Dr. Ramesh Kumar, Anitha S.' },
+          { day: 'Mon – Fri', morning: 'Chief Doctor, Anitha S.', evening: 'Dr. Kavitha Rao, Suresh M.' },
+          { day: 'Saturday', morning: 'Chief Doctor, Dr. Kavitha Rao', evening: 'Chief Doctor, Anitha S.' },
           { day: 'Sunday', morning: 'Emergency On-Call Only', evening: 'Closed' }
         ],
         notes: [
@@ -705,8 +705,8 @@
         ],
         eodChecks: { cashCounted: false, queueCleared: false, labsReviewed: true, backupDone: false },
         auditLog: [
-          { time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), actor: 'Dr. Ramesh Kumar', action: 'Opened MMC Clinic v3.1 workspace' },
-          { time: '09:20', actor: 'Dr. Ramesh Kumar', action: 'Saved OPD Visit V-1001 for Rajeshwari Devi (MMC-0001)' },
+          { time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), actor: 'Chief Doctor', action: 'Opened MMC Clinic v3.1 workspace' },
+          { time: '09:20', actor: 'Chief Doctor', action: 'Saved OPD Visit V-1001 for Rajeshwari Devi (MMC-0001)' },
           { time: '09:42', actor: 'Dr. Kavitha Rao', action: 'Saved OPD Visit V-1002 for Aarav Gowda (MMC-0002)' }
         ]
       };
@@ -726,7 +726,12 @@
               p.clinicInfo.cloudSync = { ...DEFAULT_CLOUD_SYNC };
             } else {
               if (!cs.url) cs.url = DEFAULT_CLOUD_SYNC.url;
-              if (!cs.anonKey && cs.url === DEFAULT_CLOUD_SYNC.url) cs.anonKey = DEFAULT_CLOUD_SYNC.anonKey;
+              if (cs.url === DEFAULT_CLOUD_SYNC.url && (!cs.anonKey || !cs.lastSync)) {
+                cs.anonKey = DEFAULT_CLOUD_SYNC.anonKey;
+              }
+            }
+            if (Array.isArray(p.staff)) {
+              p.staff.forEach(s => { if (s && s.name === 'Chief Doctor') s.name = 'Chief Doctor'; });
             }
             return p;
           }
@@ -737,7 +742,7 @@
 
     const state = {
       data: loadSavedData(),
-      session: { staffName: 'Dr. Ramesh Kumar', role: 'Doctor', owner: true },
+      session: { staffName: 'Chief Doctor', role: 'Doctor', owner: true },
       locked: false,
       authMode: 'login',
       recoveryTarget: '',
@@ -829,7 +834,15 @@
         </div>`, 'max-w-md');
     }
 
-    function go(route, params = {}) {
+    const navStack = [];
+    let lastBackSwipeAt = 0;
+
+    function go(route, params = {}, fromPopState = false) {
+      if (!fromPopState && state.route && (state.route !== route || JSON.stringify(state.routeParams) !== JSON.stringify(params))) {
+        navStack.push({ route: state.route, params: state.routeParams });
+        if (navStack.length > 30) navStack.shift();
+        try { history.pushState({ mmc: true, route, params }, ''); } catch (e) {}
+      }
       state.route = route;
       state.routeParams = params;
       state.cmdOpen = false;
@@ -1910,7 +1923,7 @@
                 </div>
               </form>
             </div>
-            <div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 p-5 sm:p-6 shadow-soft space-y-3"><h2 class="text-sm font-extrabold">Automated Snapshots & JSON Backup</h2><div class="space-y-2 max-h-36 overflow-y-auto">${(state.data.snapshots || []).map(sn => `<div class="flex justify-between items-center text-xs p-2.5 rounded-2xl bg-[#F6F7F5] dark:bg-zinc-900"><div><strong>${esc(sn.label)}</strong><span class="block text-[10px] text-stone-400">${esc(sn.createdAt)}</span></div><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">${esc(sn.createdBy)}</span></div>`).join('')}</div><div class="flex flex-wrap gap-2 pt-2"><button onclick="window.MMC.createSnapshotNow()" class="px-3.5 py-2 rounded-xl bg-[#0F5132] text-white text-xs font-bold">+ Snapshot</button><button onclick="window.MMC.exportJSON()" class="px-3.5 py-2 rounded-xl bg-stone-900 text-white text-xs font-bold">Download JSON</button><label class="px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer">Restore<input type="file" accept=".json" onchange="window.MMC.importJSON(this)" class="hidden"></label><button onclick="window.MMC.resetDemoData()" class="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 text-xs font-bold">Reset</button></div></div><div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 p-6 shadow-soft space-y-3"><h2 class="text-sm font-extrabold">SMS OTP Gateway</h2><select onchange="window.MMC.setSmsProvider(this.value)" class="w-full px-3.5 py-2.5 rounded-2xl border bg-[#F6F7F5] dark:bg-zinc-900 text-sm font-bold">${['fast2sms', 'msg91', 'textlocal', 'twilio', 'none'].map(p => `<option value="${p}" ${(c.sms && c.sms.provider) === p ? 'selected' : ''}>${p.toUpperCase()}</option>`).join('')}</select></div></div>` : ''}
+            <div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 p-5 sm:p-6 shadow-soft space-y-3"><h2 class="text-sm font-extrabold">Automated Snapshots & JSON Backup</h2><div class="space-y-2 max-h-36 overflow-y-auto">${(state.data.snapshots || []).map(sn => `<div class="flex justify-between items-center text-xs p-2.5 rounded-2xl bg-[#F6F7F5] dark:bg-zinc-900"><div><strong>${esc(sn.label)}</strong><span class="block text-[10px] text-stone-400">${esc(sn.createdAt)}</span></div><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">${esc(sn.createdBy)}</span></div>`).join('')}</div><div class="flex flex-wrap gap-2 pt-2"><button onclick="window.MMC.createSnapshotNow()" class="px-3.5 py-2 rounded-xl bg-[#0F5132] text-white text-xs font-bold">+ Snapshot</button><button onclick="window.MMC.exportJSON()" class="px-3.5 py-2 rounded-xl bg-stone-900 text-white text-xs font-bold">Download JSON</button><label class="px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer">Restore<input type="file" accept=".json" onchange="window.MMC.importJSON(this)" class="hidden"></label><button onclick="window.MMC.resetDemoData()" class="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-bold">Load Demo</button><button onclick="window.MMC.eraseAllData()" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Erase All Data</button></div></div><div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 p-6 shadow-soft space-y-3"><h2 class="text-sm font-extrabold">SMS OTP Gateway</h2><select onchange="window.MMC.setSmsProvider(this.value)" class="w-full px-3.5 py-2.5 rounded-2xl border bg-[#F6F7F5] dark:bg-zinc-900 text-sm font-bold">${['fast2sms', 'msg91', 'textlocal', 'twilio', 'none'].map(p => `<option value="${p}" ${(c.sms && c.sms.provider) === p ? 'selected' : ''}>${p.toUpperCase()}</option>`).join('')}</select></div></div>` : ''}
           ${tab === 'audit' ? `<div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 p-5 shadow-soft"><h2 class="text-sm font-extrabold mb-3">Activity Audit Log</h2><div class="divide-y divide-stone-100 dark:divide-zinc-800 text-xs">${(state.data.auditLog || []).map(a => `<div class="py-2.5 flex justify-between gap-3"><div><strong>${esc(a.actor)}</strong> — ${esc(a.action)}</div><span class="font-mono text-stone-400 shrink-0">${esc(a.time)}</span></div>`).join('')}</div></div>` : ''}
         </div>`;
     }
@@ -2271,7 +2284,53 @@
       },
       exportJSON() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' })); a.download = `mmc-backup-${todayISO()}.json`; a.click(); toast('Downloaded JSON'); },
       importJSON(inp) { const f = inp.files && inp.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const p = JSON.parse(r.result); if (!Array.isArray(p.patients)) throw 0; state.data = p; persist('Restored JSON'); toast('Restored'); render(); } catch { toast('Invalid JSON', 'error'); } }; r.readAsText(f); },
-      resetDemoData() { confirmModal('Reset Sample Data?', 'Restore default sample clinic records?', () => { state.data = createSeedData(); persist('Reset data'); toast('Reset complete', 'info'); render(); }, 'Reset', true); },
+      resetDemoData() { confirmModal('Load Sample Demo Data?', 'Replace current records with sample clinic data?', () => { const keepInfo = state.data.clinicInfo; const keepStaff = state.data.staff; state.data = createSeedData(); state.data.clinicInfo = keepInfo; state.data.staff = keepStaff; persist('Loaded sample demo data'); toast('Demo data loaded', 'info'); render(); }, 'Load Demo', true); },
+      eraseAllData() {
+        confirmModal(
+          'Erase All Clinic Data?',
+          'This will permanently clear all patients, visits, queue tokens, appointments, labs, billing, stock, expenses, certificates, notes, and audit logs (keeping your Clinic Profile, Staff, and Cloud Sync settings).',
+          () => {
+            const keepInfo = state.data.clinicInfo;
+            const keepStaff = state.data.staff;
+            state.data = {
+              clinicInfo: keepInfo,
+              staff: keepStaff,
+              patients: [],
+              appointments: [],
+              queue: [],
+              stock: [],
+              expenses: [],
+              roster: [],
+              notes: [],
+              notifiable: [],
+              certificates: [],
+              referrals: state.data.referrals || [],
+              snapshots: [],
+              eodChecks: { cashCounted: false, queueCleared: false, labsReviewed: false, backupDone: false },
+              auditLog: [{ time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), actor: state.session.staffName || 'Admin', action: 'Erased all clinic data (clean slate)' }],
+              nextPatientSeq: 1,
+              nextTokenSeq: 1,
+              nextCertSeq: 101
+            };
+            state.visitDraft = null;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+            const cs = state.data.clinicInfo && state.data.clinicInfo.cloudSync;
+            if (cs && cs.enabled && cs.url && cs.anonKey) {
+              // Force push empty slate directly without merging back old remote records
+              const nowIso = new Date().toISOString();
+              const payload = JSON.parse(JSON.stringify(state.data));
+              if (payload.clinicInfo && payload.clinicInfo.cloudSync) payload.clinicInfo.cloudSync = { ...payload.clinicInfo.cloudSync, anonKey: '', passcode: '' };
+              fetch(`${cs.url}/rest/v1/mmc_clinic_sync?on_conflict=id`, { method: 'POST', headers: this._cloudHeaders(cs), body: JSON.stringify({ id: 1, payload, updated_at: nowIso }) })
+                .then(r => { if (r.ok) { cs.lastRemoteUpdatedAt = nowIso; cs.lastSync = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }); try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {} } })
+                .catch(() => {});
+            }
+            toast('All clinic data erased', 'info');
+            go('dashboard');
+          },
+          'Erase Everything',
+          true
+        );
+      },
       saveClinicInfo(e) { e.preventDefault(); Object.assign(state.data.clinicInfo, { name: document.getElementById('set-name').value.trim(), shortName: document.getElementById('set-short').value.trim(), regNo: document.getElementById('set-reg').value.trim(), phone: document.getElementById('set-phone').value.trim(), address: document.getElementById('set-addr').value.trim(), upiId: document.getElementById('set-upi').value.trim() }); persist('Saved clinic profile'); toast('Saved'); render(); },
       uploadLogo(inp) { const f = inp.files && inp.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { state.data.clinicInfo.logoDataUrl = r.result; persist('Updated logo'); toast('Logo updated'); render(); }; r.readAsDataURL(f); },
       openStaffModal(editIdx) {
@@ -2566,6 +2625,40 @@
       else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); go('labs'); }
     });
 
+    try {
+      history.replaceState({ mmc: true, route: state.route, base: true }, '');
+      history.pushState({ mmc: true, route: state.route, guard: true }, '');
+    } catch (e) {}
+    window.addEventListener('popstate', () => {
+      const modalRoot = document.getElementById('modal-root');
+      if (modalRoot && modalRoot.innerHTML.trim()) {
+        closeModal();
+        try { history.pushState({ mmc: true, route: state.route, guard: true }, ''); } catch (e) {}
+        return;
+      }
+      if (state.cmdOpen) {
+        state.cmdOpen = false;
+        render();
+        try { history.pushState({ mmc: true, route: state.route, guard: true }, ''); } catch (e) {}
+        return;
+      }
+      if (navStack.length) {
+        const prev = navStack.pop();
+        go(prev.route, prev.params, true);
+        if (!navStack.length) { try { history.pushState({ mmc: true, route: prev.route, guard: true }, ''); } catch (e) {} }
+        return;
+      }
+      if (state.route !== 'dashboard') {
+        go('dashboard', {}, true);
+        try { history.pushState({ mmc: true, route: 'dashboard', guard: true }, ''); } catch (e) {}
+        return;
+      }
+      const now = Date.now();
+      if (now - lastBackSwipeAt < 2000) return;
+      lastBackSwipeAt = now;
+      toast('Swipe back again to exit', 'info');
+      try { history.pushState({ mmc: true, route: 'dashboard', guard: true }, ''); } catch (e) {}
+    });
     window.addEventListener('hashchange', () => render());
     setInterval(() => { if (window.MMC) window.MMC.pollCloudDelta(); }, 10000);
     render();
