@@ -345,6 +345,166 @@
     }
 
     // ======================== SEED DATA ========================
+    const DEFAULT_CLOUD_SYNC = {
+      enabled: true,
+      url: 'https://lkquoimotveqzdlfhqwn.supabase.co',
+      anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxrcXVvaW1vdHZlcXpkbGZocXduIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5ODM0NjcsImV4cCI6MjExMTU1OTQ2N30.4PflZvCav4d-u7cFAJD1LdLSmD5GclN0PlRAgRvPS6U',
+      passcode: '',
+      liveSync: true,
+      lastSync: '',
+      lastRemoteUpdatedAt: ''
+    };
+
+    // ======================== v3.1 HELPERS: CONFLICT-SAFE MERGE, STOCK ALERTS & CHIME ========================
+    function mergeArrayById(localArr, remoteArr) {
+      const map = new Map();
+      (remoteArr || []).forEach(item => { if (item && item.id) map.set(item.id, item); });
+      (localArr || []).forEach(item => {
+        if (!item || !item.id) return;
+        const prev = map.get(item.id);
+        if (!prev) map.set(item.id, item);
+        else {
+          // For patients, deep-merge visits, labs, and attachments by ID
+          if (Array.isArray(item.visits) || Array.isArray(prev.visits)) {
+            map.set(item.id, {
+              ...prev,
+              ...item,
+              visits: mergeArrayById(item.visits || [], prev.visits || []),
+              labs: mergeArrayById(item.labs || [], prev.labs || []),
+              attachments: mergeArrayById(item.attachments || [], prev.attachments || [])
+            });
+          } else {
+            map.set(item.id, { ...prev, ...item });
+          }
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    function mergeClinicPayloads(localData, remoteData, preferRemote = false) {
+      if (!remoteData || !Array.isArray(remoteData.patients)) return localData;
+      const primary = preferRemote ? remoteData : localData;
+      const secondary = preferRemote ? localData : remoteData;
+      const keepSync = (localData.clinicInfo && localData.clinicInfo.cloudSync) || { ...DEFAULT_CLOUD_SYNC };
+      return {
+        ...secondary,
+        ...primary,
+        clinicInfo: { ...(secondary.clinicInfo || {}), ...(primary.clinicInfo || {}), cloudSync: keepSync },
+        patients: mergeArrayById(primary.patients, secondary.patients),
+        appointments: mergeArrayById(primary.appointments, secondary.appointments),
+        queue: mergeArrayById(primary.queue, secondary.queue),
+        stock: mergeArrayById(primary.stock, secondary.stock),
+        expenses: mergeArrayById(primary.expenses, secondary.expenses),
+        notes: mergeArrayById(primary.notes, secondary.notes),
+        notifiable: mergeArrayById(primary.notifiable, secondary.notifiable),
+        certificates: mergeArrayById(primary.certificates, secondary.certificates),
+        snapshots: mergeArrayById(primary.snapshots, secondary.snapshots),
+        nextPatientSeq: Math.max(Number(primary.nextPatientSeq || 1), Number(secondary.nextPatientSeq || 1)),
+        nextTokenSeq: Math.max(Number(primary.nextTokenSeq || 1), Number(secondary.nextTokenSeq || 1)),
+        nextCertSeq: Math.max(Number(primary.nextCertSeq || 100), Number(secondary.nextCertSeq || 100))
+      };
+    }
+
+    function playQueueChime() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = new AC();
+        [523.25, 659.25].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.06, ctx.currentTime + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.25);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.14);
+          osc.stop(ctx.currentTime + i * 0.14 + 0.26);
+        });
+      } catch (e) {}
+    }
+
+    function findMatchingStock(medName) {
+      if (!medName || !medName.trim()) return null;
+      const needle = medName.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (needle.length < 3) return null;
+      return (state.data.stock || []).find(s => {
+        const hay = (s.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        return hay.includes(needle) || needle.includes(hay) || needle.split(' ').some(w => w.length >= 5 && hay.includes(w));
+      }) || null;
+    }
+
+    function isExpiringWithinDays(expiryStr, days = 30) {
+      if (!expiryStr) return false;
+      const parts = String(expiryStr).split('-');
+      const y = Number(parts[0]), m = Number(parts[1] || 12), d = Number(parts[2] || 28);
+      if (!y || !m) return false;
+      const expDate = new Date(y, m - 1, d);
+      const diffDays = Math.ceil((expDate.getTime() - Date.now()) / 86400000);
+      return diffDays <= days ? diffDays : false;
+    }
+
+    function getStockAlerts() {
+      const alerts = [];
+      (state.data.stock || []).forEach(s => {
+        const low = Number(s.qty || 0) <= Number(s.minQty || 20);
+        const expDays = isExpiringWithinDays(s.expiry, 30);
+        if (low || expDays !== false) {
+          alerts.push({ item: s, low, expDays });
+        }
+      });
+      return alerts;
+    }
+
+    function getStatusBoardUrl() {
+      const base = (location.protocol === 'http:' || location.protocol === 'https:')
+        ? (location.origin + location.pathname)
+        : 'https://surajmgowda.github.io/mmc-clinic-pro/';
+      return base.replace(/#.*$/, '') + '#status';
+    }
+
+    function publicTokenStatusView() {
+      const c = state.data.clinicInfo;
+      const consulting = (state.data.queue || []).find(q => q.status === 'consulting');
+      const waiting = (state.data.queue || []).filter(q => q.status === 'waiting');
+      const estMins = waiting.length * 10;
+      return `
+        <div class="min-h-screen bg-[#F6F7F5] dark:bg-[#0B0F0D] flex flex-col items-center justify-center p-5">
+          <div class="w-full max-w-md bg-white dark:bg-[#131A16] rounded-[32px] border border-stone-200/80 dark:border-zinc-800 p-6 sm:p-8 shadow-float text-center space-y-6">
+            <div class="flex items-center justify-center gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-[#0F5132] text-white font-extrabold flex items-center justify-center text-lg shadow-sm">${esc(c.shortName || 'MM')}</div>
+              <div class="text-left">
+                <h1 class="text-lg font-extrabold leading-tight">${esc(c.name)}</h1>
+                <p class="text-[11px] text-stone-500">Live OPD Token Status</p>
+              </div>
+            </div>
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Live Auto-Updating
+            </div>
+            <div class="p-6 rounded-3xl bg-[#0F5132] text-white space-y-1.5">
+              <div class="text-xs uppercase tracking-widest text-emerald-200 font-bold">Now Serving</div>
+              <div class="font-mono text-6xl font-extrabold tracking-tight">${consulting ? '#' + consulting.token : '—'}</div>
+              <div class="text-xs text-emerald-100/90">${consulting ? esc(consulting.doctor) : 'Doctor ready for next token'}</div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="p-4 rounded-2xl bg-[#F6F7F5] dark:bg-zinc-900">
+                <div class="text-[11px] text-stone-500 font-semibold">Waiting Queue</div>
+                <div class="font-mono text-2xl font-extrabold mt-0.5">${waiting.length}</div>
+              </div>
+              <div class="p-4 rounded-2xl bg-[#F6F7F5] dark:bg-zinc-900">
+                <div class="text-[11px] text-stone-500 font-semibold">Est. Wait</div>
+                <div class="font-mono text-2xl font-extrabold mt-0.5">${estMins ? '~' + estMins + 'm' : '0m'}</div>
+              </div>
+            </div>
+            ${waiting.length ? `<div class="text-left"><div class="text-[11px] font-bold uppercase text-stone-400 mb-2">Up Next Tokens</div><div class="flex flex-wrap gap-2">${waiting.slice(0, 8).map(q => `<span class="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 font-mono text-sm font-bold">#${q.token}</span>`).join('')}</div></div>` : '<p class="text-xs text-stone-400">No tokens currently waiting.</p>'}
+            <div class="pt-3 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+              <button onclick="window.MMC.syncCloudNow('pull')" class="px-4 py-2 rounded-xl bg-[#F6F7F5] dark:bg-zinc-900 text-xs font-bold">Refresh Now</button>
+              <button onclick="window.MMC.exitPublicStatus()" class="px-4 py-2 rounded-xl text-xs font-bold text-stone-400 hover:text-emerald-700">Staff View →</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
     function createSeedData() {
       const t0 = todayISO();
       const tMinus1 = addDaysISO(t0, -1);
@@ -365,7 +525,7 @@
           reminderHour: '18:00',
           autoReminders: true,
           logoDataUrl: '',
-          cloudSync: { enabled: false, url: '', anonKey: '', lastSync: '' },
+          cloudSync: { ...DEFAULT_CLOUD_SYNC },
           sms: { provider: 'fast2sms', sender: 'MMCCLN', apiKeySet: false }
         },
         snapshots: [
@@ -545,7 +705,7 @@
         ],
         eodChecks: { cashCounted: false, queueCleared: false, labsReviewed: true, backupDone: false },
         auditLog: [
-          { time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), actor: 'Dr. Ramesh Kumar', action: 'Opened MMC Clinic v3.0 workspace' },
+          { time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), actor: 'Dr. Ramesh Kumar', action: 'Opened MMC Clinic v3.1 workspace' },
           { time: '09:20', actor: 'Dr. Ramesh Kumar', action: 'Saved OPD Visit V-1001 for Rajeshwari Devi (MMC-0001)' },
           { time: '09:42', actor: 'Dr. Kavitha Rao', action: 'Saved OPD Visit V-1002 for Aarav Gowda (MMC-0002)' }
         ]
@@ -557,7 +717,20 @@
     function loadSavedData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) { const p = JSON.parse(raw); if (p && Array.isArray(p.patients)) return p; }
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && Array.isArray(p.patients)) {
+            p.clinicInfo = p.clinicInfo || {};
+            const cs = p.clinicInfo.cloudSync;
+            if (!cs || (!cs.url && !cs.customDisabled)) {
+              p.clinicInfo.cloudSync = { ...DEFAULT_CLOUD_SYNC };
+            } else {
+              if (!cs.url) cs.url = DEFAULT_CLOUD_SYNC.url;
+              if (!cs.anonKey && cs.url === DEFAULT_CLOUD_SYNC.url) cs.anonKey = DEFAULT_CLOUD_SYNC.anonKey;
+            }
+            return p;
+          }
+        }
       } catch (e) {}
       return createSeedData();
     }
@@ -878,6 +1051,21 @@
               </button>`).join('')}
           </div>
 
+          ${(() => {
+            const stAlerts = getStockAlerts();
+            if (!stAlerts.length) return '';
+            return `<div class="bg-amber-50/90 dark:bg-amber-950/40 rounded-3xl border border-amber-200/80 dark:border-amber-900/60 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                <span class="w-8 h-8 rounded-2xl bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 flex items-center justify-center shrink-0"><i data-lucide="package-alert" class="w-4 h-4"></i></span>
+                <div class="min-w-0">
+                  <div class="text-xs font-extrabold text-amber-950 dark:text-amber-200">Pharmacy Stock & Expiry Alerts (${stAlerts.length})</div>
+                  <div class="text-[11px] text-amber-800 dark:text-amber-300/90 mt-0.5 truncate">${stAlerts.slice(0, 3).map(a => `${esc(a.item.name)} (${a.low ? a.item.qty + ' left' : 'Exp ' + a.item.expiry})`).join(' • ')}</div>
+                </div>
+              </div>
+              <button onclick="window.MMC.go('operations')" class="px-3.5 py-1.5 rounded-xl bg-amber-900 text-white text-xs font-bold shrink-0">Open Stock →</button>
+            </div>`;
+          })()}
+
           <!-- Asymmetric Bento Workspace -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
             <!-- Left 8 cols: Active Consultation Spotlight + Queue Stream -->
@@ -890,6 +1078,7 @@
                     <span class="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-stone-500 truncate">Now Serving</span>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="window.MMC.openDeskQrModal()" class="px-2.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1"><i data-lucide="qr-code" class="w-3.5 h-3.5"></i> Desk QR</button>
                     <button onclick="window.MMC.go('waitingBoard')" class="px-2.5 py-1.5 rounded-full bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 text-[11px] font-bold flex items-center gap-1"><i data-lucide="tv" class="w-3.5 h-3.5"></i> TV</button>
                     <button onclick="window.MMC.callNextToken()" class="px-3 py-1.5 rounded-full bg-[#0F5132] hover:bg-emerald-800 text-white text-[11px] font-bold">Call Next →</button>
                   </div>
@@ -1275,6 +1464,18 @@
             </div>
           </div>
 
+          <div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 p-5 shadow-soft">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <div><h2 class="text-sm font-extrabold">Lab Scans & Report Attachments (${(p.attachments || []).length})</h2><p class="text-[11px] text-stone-500">Snap physical lab reports or old prescriptions (auto-compressed & synced)</p></div>
+              <label class="px-3.5 py-2 rounded-xl bg-[#0F5132] text-white text-xs font-bold cursor-pointer">+ Scan / Upload Photo<input type="file" accept="image/*" capture="environment" onchange="window.MMC.attachPatientDocument('${p.id}', this)" class="hidden"></label>
+            </div>
+            ${(p.attachments || []).length ? `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${(p.attachments || []).map(att => `
+              <div class="rounded-2xl border border-stone-200 dark:border-zinc-800 overflow-hidden bg-[#F6F7F5] dark:bg-zinc-900">
+                <button type="button" onclick="window.MMC.openAttachmentLightbox('${p.id}','${att.id}')" class="w-full h-28 overflow-hidden block"><img src="${esc(att.url)}" alt="${esc(att.name)}" class="w-full h-full object-cover"></button>
+                <div class="p-2 flex items-center justify-between gap-1 text-[10px]"><span class="truncate font-semibold">${esc(att.name)}</span><button type="button" onclick="window.MMC.deleteAttachment('${p.id}','${att.id}')" class="text-rose-600 font-bold shrink-0">✕</button></div>
+              </div>`).join('')}</div>` : '<p class="text-xs text-stone-400">No report photos attached yet.</p>'}
+          </div>
+
           <div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 shadow-soft overflow-hidden">
             <div class="px-5 py-4 border-b border-stone-100 dark:border-zinc-800"><h2 class="text-sm font-extrabold">Visit History (${(p.visits || []).length})</h2></div>
             <div class="divide-y divide-stone-100 dark:divide-zinc-800">
@@ -1284,8 +1485,11 @@
                     <div class="flex flex-wrap items-center gap-2"><span class="font-bold text-sm">${fmtDate(v.date)}</span><span class="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-bold">${esc(v.diagnosis)}</span><span class="text-xs text-stone-400">${esc(v.doctor)}</span></div>
                     <p class="text-xs text-stone-500"><strong>Rx:</strong> ${(v.meds || []).map(m => esc(m.name)).join(', ') || 'None'}</p>
                   </div>
-                  <div class="flex gap-1.5">
-                    <button onclick="window.MMC.openPrintVisit('${p.id}','${v.id}','opd')" class="px-3 py-1.5 rounded-xl bg-[#0F5132] text-white text-xs font-bold">Print OPD / Rx</button>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button onclick="window.MMC.openPrintVisit('${p.id}','${v.id}','opd')" class="px-3 py-1.5 rounded-xl bg-[#0F5132] text-white text-xs font-bold">Print Rx</button>
+                    <button onclick="window.MMC.shareVisitWhatsApp('${p.id}','${v.id}','en')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">WA Rx</button>
+                    <button onclick="window.MMC.shareVisitWhatsApp('${p.id}','${v.id}','kn')" class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-bold">ಕನ್ನಡ Rx</button>
+                    <button onclick="window.MMC.shareReceiptWhatsApp('${p.id}','${v.id}')" class="px-3 py-1.5 rounded-xl border border-emerald-200 text-emerald-800 dark:text-emerald-300 text-xs font-bold">WA Bill</button>
                     <button onclick="window.MMC.openPrintVisit('${p.id}','${v.id}','receipt')" class="px-3 py-1.5 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-bold">Receipt</button>
                   </div>
                 </div>`).join('') || '<div class="p-8 text-center text-sm text-stone-400">No visits yet.</div>'}
@@ -1345,6 +1549,7 @@
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div><h1 class="text-2xl font-extrabold">OPD Queue & Tokens</h1><p class="text-xs text-stone-500">Live waiting room management & token slips</p></div>
             <div class="flex flex-wrap gap-2">
+              <button onclick="window.MMC.openDeskQrModal()" class="px-3.5 py-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-bold">Desk QR</button>
               <button onclick="window.MMC.go('waitingBoard')" class="px-3.5 py-2 rounded-2xl bg-white dark:bg-[#131A16] border border-stone-200 dark:border-zinc-800 text-xs font-bold">Lobby TV</button>
               <button onclick="window.MMC.callNextToken()" class="px-3.5 py-2 rounded-2xl bg-amber-100 text-amber-900 text-xs font-bold">Call Next</button>
               <button onclick="window.MMC.openCheckInModal()" class="px-4 py-2 rounded-2xl bg-[#0F5132] text-white text-xs font-bold">+ Token</button>
@@ -1432,7 +1637,10 @@
 
           <div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 p-5 shadow-soft">
             <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
-              <h2 class="text-xs font-bold uppercase text-stone-400">℞ Prescription Builder</h2>
+              <div class="flex flex-wrap items-center gap-3">
+                <h2 class="text-xs font-bold uppercase text-stone-400">℞ Prescription Builder</h2>
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 cursor-pointer"><input type="checkbox" ${d.autoDeductStock !== false ? 'checked' : ''} onchange="window.MMC.updateDraft('autoDeductStock', this.checked)" class="rounded accent-[#0F5132]"> Auto-deduct clinic stock</label>
+              </div>
               <div class="flex gap-2">
                 <select onchange="if(this.value!=='') window.MMC.addCommonMed(this.value); this.value='';" class="px-3 py-1.5 rounded-xl border border-stone-200 dark:border-zinc-700 bg-[#F6F7F5] dark:bg-zinc-900 text-xs font-bold"><option value="">+ Quick Add Drug...</option>${COMMON_MEDS.map((m, i) => `<option value="${i}">${esc(m.name)}</option>`).join('')}</select>
                 <button type="button" onclick="window.MMC.addMedRow()" class="px-3 py-1.5 rounded-xl bg-stone-900 dark:bg-white text-white dark:text-stone-900 text-xs font-bold">+ Row</button>
@@ -1442,7 +1650,10 @@
             <div class="space-y-2.5">
               ${d.meds.map((m, idx) => `
                 <div class="grid grid-cols-1 md:grid-cols-12 gap-2 p-3 rounded-2xl bg-[#F6F7F5] dark:bg-zinc-900/70 items-center">
-                  <div class="md:col-span-4"><input type="text" value="${esc(m.name)}" oninput="window.MMC.updateMed(${idx},'name',this.value)" placeholder="Medicine name" class="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-[#131A16] text-sm font-semibold"></div>
+                  <div class="md:col-span-4">
+                    <input type="text" value="${esc(m.name)}" oninput="window.MMC.updateMed(${idx},'name',this.value)" placeholder="Medicine name" class="w-full px-3 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-[#131A16] text-sm font-semibold">
+                    ${(() => { const st = findMatchingStock(m.name); if (!st) return ''; const low = Number(st.qty) <= Number(st.minQty || 20); const exp = isExpiringWithinDays(st.expiry, 30); return `<div class="mt-1 text-[10px] font-bold ${low || exp !== false ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}">Stock: ${st.qty} ${esc(st.unit || 'units')}${low ? ' (Low)' : ''}${exp !== false ? ' • Exp ' + esc(st.expiry) : ''}</div>`; })()}
+                  </div>
                   <div class="md:col-span-2"><input type="text" value="${esc(m.dose)}" oninput="window.MMC.updateMed(${idx},'dose',this.value)" placeholder="Dose" class="w-full px-2.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-[#131A16] text-xs"></div>
                   <div class="md:col-span-2"><input type="text" value="${esc(m.freq)}" oninput="window.MMC.updateMed(${idx},'freq',this.value)" placeholder="Freq" class="w-full px-2.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-[#131A16] text-xs"></div>
                   <div class="md:col-span-2"><input type="text" value="${esc(m.dur)}" oninput="window.MMC.updateMed(${idx},'dur',this.value)" placeholder="Duration" class="w-full px-2.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-[#131A16] text-xs"></div>
@@ -1598,12 +1809,12 @@
             ${[['Collected', fmtCurrency(totalPaid), 'text-emerald-700 dark:text-emerald-400'], ['Pending', fmtCurrency(totalPending), 'text-rose-600'], ['UPI', fmtCurrency(byMode.UPI), ''], ['Cash / Card', `${fmtCurrency(byMode.Cash)} / ${fmtCurrency(byMode.Card)}`, '']].map(([lbl, val, cls]) => `<div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 p-4 shadow-soft"><div class="text-xs text-stone-500">${lbl}</div><div class="font-mono text-xl font-extrabold mt-1 ${cls}">${val}</div></div>`).join('')}
           </div>
           <div class="md:hidden space-y-3">
-            ${rows.map(({ p, v }) => `<div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 p-4 shadow-soft"><div class="flex justify-between items-start"><div><div class="font-extrabold">${esc(p.name)}</div><div class="text-xs text-stone-500">${fmtDate(v.date)} • ${esc(v.paymentMode || 'Cash')}</div></div><div class="text-right"><div class="font-mono font-extrabold text-base">${fmtCurrency(v.fee)}</div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${v.paid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${v.paid ? 'Paid' : 'Pending'}</span></div></div><div class="flex gap-2 mt-3 pt-3 border-t border-stone-100 dark:border-zinc-800"><button onclick="window.MMC.openUpiQrModal('${p.id}','${v.id}')" class="flex-1 py-2 rounded-xl bg-amber-100 text-amber-900 text-xs font-bold">UPI QR</button><button onclick="window.MMC.openPrintVisit('${p.id}','${v.id}','receipt')" class="flex-1 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-bold">Receipt</button>${!v.paid ? `<button onclick="window.MMC.markVisitPaid('${p.id}','${v.id}')" class="flex-1 py-2 rounded-xl bg-[#0F5132] text-white text-xs font-bold">Paid</button>` : ''}</div></div>`).join('')}
+            ${rows.map(({ p, v }) => `<div class="bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 p-4 shadow-soft"><div class="flex justify-between items-start"><div><div class="font-extrabold">${esc(p.name)}</div><div class="text-xs text-stone-500">${fmtDate(v.date)} • ${esc(v.paymentMode || 'Cash')}</div></div><div class="text-right"><div class="font-mono font-extrabold text-base">${fmtCurrency(v.fee)}</div><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${v.paid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${v.paid ? 'Paid' : 'Pending'}</span></div></div><div class="flex gap-2 mt-3 pt-3 border-t border-stone-100 dark:border-zinc-800"><button onclick="window.MMC.openUpiQrModal('${p.id}','${v.id}')" class="flex-1 py-2 rounded-xl bg-amber-100 text-amber-900 text-xs font-bold">UPI QR</button><button onclick="window.MMC.shareReceiptWhatsApp('${p.id}','${v.id}')" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">WA Bill</button><button onclick="window.MMC.openPrintVisit('${p.id}','${v.id}','receipt')" class="flex-1 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-bold">Receipt</button>${!v.paid ? `<button onclick="window.MMC.markVisitPaid('${p.id}','${v.id}')" class="flex-1 py-2 rounded-xl bg-[#0F5132] text-white text-xs font-bold">Paid</button>` : ''}</div></div>`).join('')}
           </div>
           <div class="hidden md:block bg-white dark:bg-[#131A16] rounded-3xl border border-stone-200/80 dark:border-zinc-800 shadow-soft overflow-x-auto">
             <table class="w-full text-sm">
               <thead class="bg-stone-50 dark:bg-zinc-900/60 text-[11px] uppercase text-stone-500"><tr><th class="px-5 py-3.5 text-left">Date</th><th class="px-4 py-3.5 text-left">Patient</th><th class="px-4 py-3.5 text-left">Mode</th><th class="px-4 py-3.5 text-right">Amount</th><th class="px-4 py-3.5 text-left">Status</th><th class="px-5 py-3.5 text-right">Actions</th></tr></thead>
-              <tbody class="divide-y divide-stone-100 dark:divide-zinc-800">${rows.map(({ p, v }) => `<tr><td class="px-5 py-3.5 text-xs font-mono">${fmtDate(v.date)}</td><td class="px-4 py-3.5 font-bold">${esc(p.name)}</td><td class="px-4 py-3.5">${esc(v.paymentMode || 'Cash')}</td><td class="px-4 py-3.5 text-right font-mono font-bold">${fmtCurrency(v.fee)}</td><td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${v.paid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${v.paid ? 'Paid' : 'Pending'}</span></td><td class="px-5 py-3.5 text-right"><div class="inline-flex gap-1.5">${!v.paid ? `<button onclick="window.MMC.markVisitPaid('${p.id}','${v.id}')" class="px-2.5 py-1 rounded-xl bg-[#0F5132] text-white text-xs font-bold">Mark Paid</button>` : ''}<button onclick="window.MMC.openUpiQrModal('${p.id}','${v.id}')" class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-900 text-xs font-bold">UPI QR</button><button onclick="window.MMC.openPrintVisit('${p.id}','${v.id}','receipt')" class="px-2.5 py-1 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-bold">Receipt</button></div></td></tr>`).join('')}</tbody>
+              <tbody class="divide-y divide-stone-100 dark:divide-zinc-800">${rows.map(({ p, v }) => `<tr><td class="px-5 py-3.5 text-xs font-mono">${fmtDate(v.date)}</td><td class="px-4 py-3.5 font-bold">${esc(p.name)}</td><td class="px-4 py-3.5">${esc(v.paymentMode || 'Cash')}</td><td class="px-4 py-3.5 text-right font-mono font-bold">${fmtCurrency(v.fee)}</td><td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${v.paid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${v.paid ? 'Paid' : 'Pending'}</span></td><td class="px-5 py-3.5 text-right"><div class="inline-flex gap-1.5">${!v.paid ? `<button onclick="window.MMC.markVisitPaid('${p.id}','${v.id}')" class="px-2.5 py-1 rounded-xl bg-[#0F5132] text-white text-xs font-bold">Mark Paid</button>` : ''}<button onclick="window.MMC.openUpiQrModal('${p.id}','${v.id}')" class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-900 text-xs font-bold">UPI QR</button><button onclick="window.MMC.shareReceiptWhatsApp('${p.id}','${v.id}')" class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-xs font-bold">WA Bill</button><button onclick="window.MMC.openPrintVisit('${p.id}','${v.id}','receipt')" class="px-2.5 py-1 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-bold">Receipt</button></div></td></tr>`).join('')}</tbody>
             </table>
           </div>
         </div>`;
@@ -1681,13 +1892,20 @@
                 <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${(c.cloudSync && c.cloudSync.enabled) ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-100 dark:bg-zinc-800 text-stone-500'}">${(c.cloudSync && c.cloudSync.enabled) ? 'Connected' : 'Local Only'}</span>
               </div>
               <form onsubmit="window.MMC.saveCloudSync(event)" class="grid sm:grid-cols-2 gap-3">
-                <input id="cs-url" type="url" value="${esc((c.cloudSync && c.cloudSync.url) || '')}" placeholder="https://xxxx.supabase.co" class="px-3.5 py-2.5 rounded-2xl border bg-[#F6F7F5] dark:bg-zinc-900 font-mono text-xs">
-                <input id="cs-key" type="password" value="${esc((c.cloudSync && c.cloudSync.anonKey) || '')}" placeholder="Supabase Anon Public Key" class="px-3.5 py-2.5 rounded-2xl border bg-[#F6F7F5] dark:bg-zinc-900 font-mono text-xs">
+                <input id="cs-url" type="url" value="${esc((c.cloudSync && c.cloudSync.url) || DEFAULT_CLOUD_SYNC.url)}" placeholder="https://xxxx.supabase.co" class="px-3.5 py-2.5 rounded-2xl border bg-[#F6F7F5] dark:bg-zinc-900 font-mono text-xs">
+                <div class="relative flex items-center">
+                  <input id="cs-key" type="password" value="${esc((c.cloudSync && c.cloudSync.anonKey) || '')}" placeholder="Supabase Anon / Publishable Key" class="w-full px-3.5 py-2.5 pr-14 rounded-2xl border bg-[#F6F7F5] dark:bg-zinc-900 font-mono text-xs">
+                  <button type="button" onclick="const el=document.getElementById('cs-key');el.type=el.type==='password'?'text':'password';this.textContent=el.type==='password'?'Show':'Hide';" class="absolute right-2.5 px-2 py-1 rounded-lg text-[10px] font-bold text-stone-500 hover:bg-stone-200/70 dark:hover:bg-zinc-800">Show</button>
+                </div>
+                <input id="cs-passcode" type="password" value="${esc((c.cloudSync && c.cloudSync.passcode) || '')}" placeholder="Optional Clinic RLS Passcode (x-clinic-key)" class="px-3.5 py-2.5 rounded-2xl border bg-[#F6F7F5] dark:bg-zinc-900 font-mono text-xs">
+                <label class="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border bg-[#F6F7F5] dark:bg-zinc-900 text-xs font-semibold cursor-pointer"><input id="cs-live" type="checkbox" ${(c.cloudSync && c.cloudSync.liveSync !== false) ? 'checked' : ''} class="rounded accent-[#0F5132]"> Live Conflict-Safe Auto-Sync (10s + Queue Chime)</label>
                 <div class="sm:col-span-2 flex flex-wrap gap-2 items-center">
                   <button type="submit" class="px-4 py-2 rounded-xl bg-[#0F5132] text-white text-xs font-bold">Save & Enable Sync</button>
-                  <button type="button" onclick="window.MMC.syncCloudNow('pull')" class="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-bold">Pull Latest</button>
+                  <button type="button" onclick="window.MMC.syncCloudNow('pull')" class="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-bold">Pull & Merge</button>
                   <button type="button" onclick="window.MMC.syncCloudNow('push')" class="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-bold">Push Now</button>
-                  <button type="button" onclick="window.MMC.showSupabaseSql()" class="px-3.5 py-2 rounded-xl bg-amber-100 text-amber-900 text-xs font-bold">View 1-Line SQL Setup</button>
+                  ${(c.cloudSync && c.cloudSync.enabled) ? `<button type="button" onclick="window.MMC.disableCloudSync()" class="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 text-xs font-bold">Disable</button>` : ''}
+                  <button type="button" onclick="window.MMC.resetDefaultCloudSync()" class="px-3.5 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-stone-500 text-xs font-bold">Reset Default</button>
+                  <button type="button" onclick="window.MMC.showSupabaseSql()" class="px-3.5 py-2 rounded-xl bg-amber-100 text-amber-900 text-xs font-bold">SQL & RLS Setup</button>
                   ${(c.cloudSync && c.cloudSync.lastSync) ? `<span class="text-[11px] text-stone-400 font-mono ml-auto">Last sync: ${esc(c.cloudSync.lastSync)}</span>` : ''}
                 </div>
               </form>
@@ -1708,6 +1926,11 @@
       document.documentElement.classList.toggle('dark', state.darkMode);
       destroyCharts();
       const app = document.getElementById('app');
+      if (location.hash === '#status' || location.search.includes('view=status') || state.route === 'publicStatus') {
+        app.innerHTML = publicTokenStatusView();
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
       if (state.locked) { app.innerHTML = lockScreenView(); if (window.lucide) lucide.createIcons(); return; }
       if (state.route === 'waitingBoard') { app.innerHTML = waitingBoardView(); if (window.lucide) lucide.createIcons(); return; }
 
@@ -1994,10 +2217,23 @@
       saveVisit(openPrint) {
         const d = state.visitDraft, p = state.data.patients.find(x => x.id === d.patientId);
         if (!p) { toast('Select a patient.', 'error'); return; }
-        const visit = { id: uid('V'), date: d.date || todayISO(), doctor: d.doctor, complaints: [...d.complaints], vitals: { ...d.vitals }, exam: d.exam.trim(), diagnosis: d.diagnosis.trim() || 'General OPD', meds: d.meds.filter(m => m.name && m.name.trim()), investigations: [...d.investigations], advice: d.advice.trim(), followUp: d.followUp, fee: Number(d.fee || 0), paymentMode: d.paymentMode, paid: true };
+        const cleanMeds = d.meds.filter(m => m.name && m.name.trim());
+        const visit = { id: uid('V'), date: d.date || todayISO(), doctor: d.doctor, complaints: [...d.complaints], vitals: { ...d.vitals }, exam: d.exam.trim(), diagnosis: d.diagnosis.trim() || 'General OPD', meds: cleanMeds, investigations: [...d.investigations], advice: d.advice.trim(), followUp: d.followUp, fee: Number(d.fee || 0), paymentMode: d.paymentMode, paid: true };
         p.visits = p.visits || []; p.visits.unshift(visit);
+        let deductedCount = 0;
+        if (d.autoDeductStock !== false) {
+          cleanMeds.forEach(m => {
+            const st = findMatchingStock(m.name);
+            if (st && st.qty > 0) {
+              const daysMatch = String(m.dur || '').match(/(\d+)/);
+              const qtyToDeduct = (st.unit === 'bottles' || st.unit === 'pcs') ? 1 : Math.min(st.qty, Math.max(1, daysMatch ? Number(daysMatch[1]) : 5));
+              st.qty = Math.max(0, st.qty - qtyToDeduct);
+              deductedCount++;
+            }
+          });
+        }
         const q = state.data.queue.find(x => x.patientId === p.id && x.status !== 'done'); if (q) q.status = 'done';
-        persist(`Saved OPD visit for ${p.name}`); state.visitDraft = null; toast('Visit saved'); go('patient', { id: p.id });
+        persist(`Saved OPD visit for ${p.name}${deductedCount ? ` (deducted ${deductedCount} stock item(s))` : ''}`); state.visitDraft = null; toast(deductedCount ? `Visit saved • ${deductedCount} stock item(s) updated` : 'Visit saved'); go('patient', { id: p.id });
         if (openPrint) openPrintVisit(p.id, visit.id, 'opd');
       },
       saveLabResult(e) {
@@ -2134,46 +2370,183 @@
         e.preventDefault();
         const url = document.getElementById('cs-url').value.trim().replace(/\/+$/, '');
         const anonKey = document.getElementById('cs-key').value.trim();
+        const passcode = (document.getElementById('cs-passcode') && document.getElementById('cs-passcode').value.trim()) || '';
+        const liveSync = document.getElementById('cs-live') ? document.getElementById('cs-live').checked : true;
         if (!url.startsWith('https://') || !anonKey) { toast('Enter a valid https:// Supabase URL and Anon Key.', 'error'); return; }
-        state.data.clinicInfo.cloudSync = { enabled: true, url, anonKey, lastSync: '' };
+        state.data.clinicInfo.cloudSync = { ...(state.data.clinicInfo.cloudSync || {}), enabled: true, url, anonKey, passcode, liveSync, customDisabled: false };
         persist('Configured Supabase Cloud Sync');
-        toast('Cloud Sync saved — testing connection...');
+        render();
+        toast('Cloud Sync saved — testing conflict-safe sync...');
         this.syncCloudNow('push');
+      },
+      disableCloudSync() {
+        const cs = state.data.clinicInfo.cloudSync || {};
+        state.data.clinicInfo.cloudSync = { ...cs, enabled: false, customDisabled: true };
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+        toast('Cloud Sync paused (Local Only)', 'info');
+        render();
+      },
+      resetDefaultCloudSync() {
+        state.data.clinicInfo.cloudSync = { ...DEFAULT_CLOUD_SYNC, customDisabled: false };
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+        toast('Restored default MM CLINIC Supabase config', 'info');
+        render();
+      },
+      _cloudHeaders(cs) {
+        const h = { apikey: cs.anonKey, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' };
+        if (cs.anonKey && cs.anonKey.startsWith('eyJ')) h.Authorization = 'Bearer ' + cs.anonKey;
+        if (cs.passcode) h['x-clinic-key'] = cs.passcode;
+        return h;
       },
       async syncCloudNow(dir, silent) {
         const cs = state.data.clinicInfo && state.data.clinicInfo.cloudSync;
         if (!cs || !cs.url || !cs.anonKey || !cs.url.startsWith('https://')) { if (!silent) toast('Configure Supabase URL & Key first.', 'info'); return; }
         const endpoint = `${cs.url}/rest/v1/mmc_clinic_sync?id=eq.1`;
-        const headers = { apikey: cs.anonKey, Authorization: 'Bearer ' + cs.anonKey, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' };
+        const headers = this._cloudHeaders(cs);
         try {
           if (dir === 'pull') {
             const r = await fetch(endpoint + '&select=payload,updated_at', { headers });
-            if (!r.ok) throw new Error('HTTP ' + r.status);
+            if (!r.ok) { const msg = await r.text().catch(() => ''); throw new Error(`HTTP ${r.status}${msg ? ': ' + msg.slice(0, 90) : ''}`); }
             const rows = await r.json();
             if (rows && rows[0] && rows[0].payload && Array.isArray(rows[0].payload.patients)) {
-              const keepSync = { ...cs, lastSync: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) };
-              state.data = rows[0].payload;
-              state.data.clinicInfo.cloudSync = keepSync;
+              const prevWaiting = (state.data.queue || []).filter(q => q.status === 'waiting').length;
+              const merged = mergeClinicPayloads(state.data, rows[0].payload, true);
+              merged.clinicInfo.cloudSync = { ...cs, enabled: true, lastSync: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), lastRemoteUpdatedAt: rows[0].updated_at || '' };
+              state.data = merged;
+              const nextWaiting = (state.data.queue || []).filter(q => q.status === 'waiting').length;
+              if (silent && nextWaiting > prevWaiting) playQueueChime();
               try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
-              if (!silent) toast('Pulled latest clinic records from cloud');
+              if (!silent) toast('Pulled & merged latest clinic records');
               render();
             } else if (!silent) toast('Cloud table is empty — click Push Now first.', 'info');
           } else {
+            // Conflict-safe pre-push merge if another device updated more recently
+            try {
+              const chk = await fetch(endpoint + '&select=payload,updated_at', { headers });
+              if (chk.ok) {
+                const rows = await chk.json();
+                if (rows && rows[0] && rows[0].updated_at && rows[0].updated_at !== cs.lastRemoteUpdatedAt && rows[0].payload) {
+                  state.data = mergeClinicPayloads(state.data, rows[0].payload, false);
+                }
+              }
+            } catch (e) {}
+            const nowIso = new Date().toISOString();
             const payload = JSON.parse(JSON.stringify(state.data));
-            if (payload.clinicInfo && payload.clinicInfo.cloudSync) payload.clinicInfo.cloudSync = { ...payload.clinicInfo.cloudSync, anonKey: '' };
-            const r = await fetch(`${cs.url}/rest/v1/mmc_clinic_sync`, { method: 'POST', headers, body: JSON.stringify({ id: 1, payload, updated_at: new Date().toISOString() }) });
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            cs.lastSync = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+            if (payload.clinicInfo && payload.clinicInfo.cloudSync) payload.clinicInfo.cloudSync = { ...payload.clinicInfo.cloudSync, anonKey: '', passcode: '' };
+            const r = await fetch(`${cs.url}/rest/v1/mmc_clinic_sync?on_conflict=id`, { method: 'POST', headers, body: JSON.stringify({ id: 1, payload, updated_at: nowIso }) });
+            if (!r.ok) { const msg = await r.text().catch(() => ''); throw new Error(`HTTP ${r.status}${msg ? ': ' + msg.slice(0, 90) : ''}`); }
+            state.data.clinicInfo.cloudSync.enabled = true;
+            state.data.clinicInfo.cloudSync.lastSync = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+            state.data.clinicInfo.cloudSync.lastRemoteUpdatedAt = nowIso;
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
-            if (!silent) { toast('Synced clinic records to cloud'); render(); }
+            if (!silent) { toast('Conflict-safe sync complete'); render(); }
           }
         } catch (err) {
-          if (!silent) toast('Cloud sync failed — verify URL, key, and SQL table.', 'error');
+          if (!silent) toast(`Cloud sync failed (${err.message || 'verify URL, key, and SQL table'})`, 'error');
         }
       },
+      async pollCloudDelta() {
+        const cs = state.data.clinicInfo && state.data.clinicInfo.cloudSync;
+        if (!cs || !cs.enabled || cs.liveSync === false || !cs.url || !cs.anonKey || document.hidden) return;
+        try {
+          const r = await fetch(`${cs.url}/rest/v1/mmc_clinic_sync?id=eq.1&select=updated_at`, { headers: this._cloudHeaders(cs) });
+          if (!r.ok) return;
+          const rows = await r.json();
+          if (rows && rows[0] && rows[0].updated_at && rows[0].updated_at !== cs.lastRemoteUpdatedAt) {
+            await this.syncCloudNow('pull', true);
+          }
+        } catch (e) {}
+      },
       showSupabaseSql() {
-        const sql = `create table if not exists mmc_clinic_sync (\n  id int primary key,\n  payload jsonb not null,\n  updated_at timestamptz default now()\n);\nalter table mmc_clinic_sync disable row level security;`;
-        openModal('Supabase 1-Step SQL Setup', `<p class="text-xs text-stone-500 mb-3">Create a free project at <strong>supabase.com</strong>, open <strong>SQL Editor</strong>, and run this once:</p><pre class="p-3.5 rounded-2xl bg-stone-900 text-emerald-300 font-mono text-xs overflow-x-auto mb-3">${esc(sql)}</pre><p class="text-[11px] text-stone-500">Then paste your Project URL and Anon Public Key (from Project Settings → API) into Cloud Sync.</p>`, 'max-w-lg');
+        const quickSql = `create table if not exists mmc_clinic_sync (\n  id int primary key,\n  payload jsonb not null,\n  updated_at timestamptz default now()\n);\nalter table mmc_clinic_sync disable row level security;\ngrant usage on schema public to anon, authenticated;\ngrant all on table public.mmc_clinic_sync to anon, authenticated;\nnotify pgrst, 'reload schema';`;
+        const rlsSql = `-- Optional: Lock table with your Clinic RLS Passcode\nalter table mmc_clinic_sync enable row level security;\ndrop policy if exists clinic_passcode_policy on mmc_clinic_sync;\ncreate policy clinic_passcode_policy on mmc_clinic_sync for all\n  using (current_setting('request.headers', true)::json->>'x-clinic-key' = 'YOUR-CLINIC-SECRET')\n  with check (current_setting('request.headers', true)::json->>'x-clinic-key' = 'YOUR-CLINIC-SECRET');\n-- Optional: Public bucket for report photo scans\ninsert into storage.buckets (id, name, public) values ('mmc-attachments', 'mmc-attachments', true) on conflict do nothing;`;
+        openModal('Supabase SQL, RLS & Storage Setup', `<p class="text-xs text-stone-500 mb-2"><strong>1. Quick Setup</strong> (run once in Supabase SQL Editor):</p><pre class="p-3 rounded-2xl bg-stone-900 text-emerald-300 font-mono text-[11px] overflow-x-auto mb-3">${esc(quickSql)}</pre><p class="text-xs text-stone-500 mb-2"><strong>2. Optional Passcode RLS + Report Storage Bucket:</strong></p><pre class="p-3 rounded-2xl bg-stone-900 text-amber-200 font-mono text-[11px] overflow-x-auto">${esc(rlsSql)}</pre>`, 'max-w-xl');
+      },
+      shareVisitWhatsApp(pid, vid, lang = 'en') {
+        const p = state.data.patients.find(x => x.id === pid);
+        const v = p && (p.visits || []).find(x => x.id === vid);
+        if (!p || !v) return;
+        const c = state.data.clinicInfo;
+        const isKn = lang === 'kn';
+        const medsText = (v.meds || []).map((m, i) => `${i + 1}. ${m.name}${m.dose ? ' (' + m.dose + ')' : ''} — ${m.freq || ''} × ${m.dur || ''} ${m.timing || ''}`.trim()).join('\n') || (isKn ? 'ಔಷಧಿಗಳಿಲ್ಲ' : 'None');
+        const msg = isKn
+          ? `*${c.name}*\n*ರೋಗಿ:* ${p.name} (${p.age}y / ${p.gender})\n*ದಿನಾಂಕ:* ${fmtDate(v.date)} | *ವೈದ್ಯರು:* ${v.doctor}\n*ರೋಗನಿರ್ಣಯ:* ${v.diagnosis}\n\n*℞ ಔಷಧಿಗಳು:*\n${medsText}${v.advice ? '\n\n*ಸಲಹೆ:* ' + v.advice : ''}${v.followUp ? '\n*ಮುಂದಿನ ಭೇಟಿ:* ' + fmtDate(v.followUp) : ''}`
+          : `*${c.name}*\n*Patient:* ${p.name} (${p.age}y / ${p.gender})\n*Date:* ${fmtDate(v.date)} | *Doctor:* ${v.doctor}\n*Diagnosis:* ${v.diagnosis}\n\n*℞ Prescription:*\n${medsText}${v.advice ? '\n\n*Advice:* ' + v.advice : ''}${v.followUp ? '\n*Follow-up:* ' + fmtDate(v.followUp) : ''}`;
+        const digits = String(p.phone || '').replace(/\D/g, '').slice(-10);
+        const waUrl = digits.length === 10 ? `https://wa.me/91${digits}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+        window.open(waUrl, '_blank');
+      },
+      shareReceiptWhatsApp(pid, vid) {
+        const p = state.data.patients.find(x => x.id === pid);
+        const v = p && (p.visits || []).find(x => x.id === vid);
+        if (!p || !v) return;
+        const c = state.data.clinicInfo;
+        const msg = `*${c.name} — OPD Receipt*\n*Receipt ID:* ${v.id}\n*Patient:* ${p.name}\n*Date:* ${fmtDate(v.date)}\n*Consultation Fee:* ${fmtCurrency(v.fee)}\n*Payment Mode:* ${v.paymentMode || 'Cash'} (${v.paid ? 'PAID ✓' : 'PENDING'})${c.upiId && !v.paid ? '\n*Pay via UPI:* ' + c.upiId : ''}\nThank you for visiting ${c.name}.`;
+        const digits = String(p.phone || '').replace(/\D/g, '').slice(-10);
+        const waUrl = digits.length === 10 ? `https://wa.me/91${digits}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+        window.open(waUrl, '_blank');
+      },
+      openDeskQrModal() {
+        const url = getStatusBoardUrl();
+        const c = state.data.clinicInfo;
+        openModal('Reception Desk Live Token QR', `<div class="text-center space-y-4"><div class="text-xs text-stone-500">Patients can scan this QR at reception to track the live token number on their own phone.</div><div class="inline-block p-4 bg-white rounded-3xl border border-stone-200 shadow-sm">${generatePatientQrSVG(url)}</div><div class="text-xs font-extrabold">${esc(c.name)}</div><div class="text-[11px] font-mono text-stone-500 break-all px-2">${esc(url)}</div><div class="flex flex-wrap justify-center gap-2 pt-1"><button type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(url)}');window.MMC.closeModal();" class="px-4 py-2 rounded-xl border border-stone-200 dark:border-zinc-700 text-xs font-bold">Copy Link</button><button type="button" onclick="window.MMC.closeModal();window.MMC.go('publicStatus');" class="px-4 py-2 rounded-xl bg-[#0F5132] text-white text-xs font-bold">Preview Board</button><button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-bold">Print QR</button></div></div>`, 'max-w-sm');
+      },
+      exitPublicStatus() {
+        if (location.hash === '#status') history.replaceState(null, '', location.pathname);
+        state.route = 'dashboard';
+        render();
+      },
+      attachPatientDocument(pid, inp) {
+        const f = inp && inp.files && inp.files[0];
+        if (!f) return;
+        const p = state.data.patients.find(x => x.id === pid);
+        if (!p) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = async () => {
+            const maxDim = 1000;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) { const r = Math.min(maxDim / w, maxDim / h); w = Math.round(w * r); h = Math.round(h * r); }
+            const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+            cv.getContext('2d').drawImage(img, 0, 0, w, h);
+            const dataUrl = cv.toDataURL('image/jpeg', 0.72);
+            const attId = uid('ATT');
+            let finalUrl = dataUrl;
+            const cs = state.data.clinicInfo && state.data.clinicInfo.cloudSync;
+            if (cs && cs.enabled && cs.url && cs.anonKey) {
+              try {
+                const blob = await (await fetch(dataUrl)).blob();
+                const upHeaders = { apikey: cs.anonKey, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' };
+                if (cs.anonKey.startsWith('eyJ')) upHeaders.Authorization = 'Bearer ' + cs.anonKey;
+                const path = `${pid}/${attId}.jpg`;
+                const up = await fetch(`${cs.url}/storage/v1/object/mmc-attachments/${path}`, { method: 'POST', headers: upHeaders, body: blob });
+                if (up.ok) finalUrl = `${cs.url}/storage/v1/object/public/mmc-attachments/${path}`;
+              } catch (e) {}
+            }
+            p.attachments = p.attachments || [];
+            p.attachments.unshift({ id: attId, name: f.name || ('Report ' + todayISO()), date: todayISO(), url: finalUrl });
+            persist(`Attached report photo for ${p.name}`);
+            toast('Report photo attached');
+            render();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(f);
+      },
+      openAttachmentLightbox(pid, attId) {
+        const p = state.data.patients.find(x => x.id === pid);
+        const att = p && (p.attachments || []).find(a => a.id === attId);
+        if (!att) return;
+        openModal(att.name || 'Report Photo', `<div class="space-y-3 text-center"><img src="${esc(att.url)}" alt="${esc(att.name)}" class="max-h-[65vh] mx-auto rounded-2xl border border-stone-200 dark:border-zinc-700"><div class="text-xs text-stone-400">Added ${fmtDate(att.date)}</div></div>`, 'max-w-2xl');
+      },
+      deleteAttachment(pid, attId) {
+        const p = state.data.patients.find(x => x.id === pid);
+        if (!p || !p.attachments) return;
+        p.attachments = p.attachments.filter(a => a.id !== attId);
+        persist(`Removed attachment for ${p.name}`);
+        toast('Attachment removed', 'info');
+        render();
       },
       createSnapshotNow() {
         state.data.snapshots = state.data.snapshots || [];
@@ -2193,6 +2566,8 @@
       else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); go('labs'); }
     });
 
+    window.addEventListener('hashchange', () => render());
+    setInterval(() => { if (window.MMC) window.MMC.pollCloudDelta(); }, 10000);
     render();
   })();
   </script>
