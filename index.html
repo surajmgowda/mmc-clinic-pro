@@ -740,10 +740,23 @@
       return createSeedData();
     }
 
+    const _loadedData = loadSavedData();
+    const _savedTabSession = (() => {
+      try {
+        const raw = sessionStorage.getItem('mmc_active_session');
+        if (raw) {
+          const s = JSON.parse(raw);
+          if (s && s.staffName && (_loadedData.staff || []).some(x => x.name === s.staffName)) return s;
+        }
+      } catch (e) {}
+      return null;
+    })();
+    const _firstStaff = (_loadedData.staff && _loadedData.staff[0]) || { name: 'Chief Doctor', role: 'Doctor', owner: true };
+
     const state = {
-      data: loadSavedData(),
-      session: { staffName: 'Chief Doctor', role: 'Doctor', owner: true },
-      locked: false,
+      data: _loadedData,
+      session: _savedTabSession || { staffName: _firstStaff.name, role: _firstStaff.role, owner: !!_firstStaff.owner },
+      locked: !_savedTabSession,
       authMode: 'login',
       recoveryTarget: '',
       route: 'dashboard',
@@ -1021,7 +1034,7 @@
               <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold mb-2">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Clinic Open • ${fmtDate(t0)}
               </div>
-              <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">${greet}, ${esc(state.session.staffName.split(' ').slice(0, 2).join(' '))}</h1>
+              <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">${greet}, ${esc(state.session.staffName)}</h1>
             </div>
             <div class="flex items-center gap-2 w-full sm:w-auto">
               <button onclick="window.MMC.openCheckInModal()" class="flex-1 sm:flex-none px-4 py-2.5 rounded-2xl bg-white dark:bg-[#131A16] border border-stone-200 dark:border-zinc-800 hover:border-emerald-400 text-xs font-bold shadow-soft flex items-center justify-center gap-1.5 transition">
@@ -1998,6 +2011,7 @@
             <div class="flex items-center gap-1.5">
               <button onclick="window.MMC.toggleDark()" class="w-9 h-9 rounded-full bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 flex items-center justify-center text-xs">${state.darkMode ? '☀' : '☾'}</button>
               <button onclick="window.MMC.openCmd()" class="w-9 h-9 rounded-full bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 flex items-center justify-center"><i data-lucide="search" class="w-4 h-4"></i></button>
+              <button onclick="window.MMC.lockScreen()" title="Lock / Switch User" class="w-9 h-9 rounded-full bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 flex items-center justify-center"><i data-lucide="lock" class="w-4 h-4"></i></button>
             </div>
           </header>
 
@@ -2074,7 +2088,7 @@
       openCmd() { state.cmdOpen = true; state.cmdQuery = ''; render(); },
       closeCmd() { state.cmdOpen = false; render(); },
       setCmdQuery(v) { state.cmdQuery = v; render(); },
-      lockScreen() { state.locked = true; state.authMode = 'login'; state.recoveryTarget = state.session.staffName; render(); },
+      lockScreen() { try { sessionStorage.removeItem('mmc_active_session'); } catch (e) {} state.locked = true; state.authMode = 'login'; state.recoveryTarget = state.session.staffName; render(); },
       setAuthMode(m) { state.authMode = m; render(); },
       setRecoveryTarget(name) { state.recoveryTarget = name; render(); },
       handleLogin(e) {
@@ -2085,6 +2099,7 @@
         const expected = staff && (staff.authMethod === 'password' ? staff.password : staff.pin);
         if (!staff || (expected && expected !== secret)) { toast('Incorrect PIN or password.', 'error'); return; }
         state.session = { staffName: staff.name, role: staff.role, owner: !!staff.owner };
+        try { sessionStorage.setItem('mmc_active_session', JSON.stringify(state.session)); } catch (e) {}
         state.locked = false; state.authMode = 'login'; persist('Signed in'); toast(`Welcome, ${staff.name}`); render();
       },
       verifyRecoveryCode(e) {
